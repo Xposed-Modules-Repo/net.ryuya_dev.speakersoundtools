@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: vector-release-sync
+  group: vector-release-sync-v2
   cancel-in-progress: false
 
 permissions:
@@ -14,4 +14,23 @@ permissions:
 
 jobs:
   sync:
-    uses: OneUI-Mods/.github/.github/workflows/vector-sync.yml@main
+    if: github.repository_owner == 'Xposed-Modules-Repo'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 7
+    steps:
+      - name: Check out the OneUI Mods distribution tools
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: OneUI-Mods/.github
+          ref: b6048e7d99dbdee04c9d12b3d9794ce1ddc116ce
+          persist-credentials: false
+          sparse-checkout: distribution/vector
+      - name: Install Android build tools
+        run: |
+          if [ ! -x "$ANDROID_HOME/build-tools/36.1.0/apksigner" ]; then
+            sdkmanager 'build-tools;36.1.0'
+          fi
+      - name: Mirror signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 distribution/vector/sync.py --module "${GITHUB_REPOSITORY##*/}" --publish
