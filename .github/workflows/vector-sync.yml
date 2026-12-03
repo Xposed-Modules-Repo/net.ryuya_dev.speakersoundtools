@@ -4,14 +4,33 @@ on:
   schedule:
     - cron: '17,47 * * * *'
   workflow_dispatch:
-
-concurrency:
-  group: vector-release-sync
-  cancel-in-progress: false
+  push:
+    branches: [main]
+    paths: [.github/workflows/vector-sync.yml]
 
 permissions:
   contents: write
 
 jobs:
   sync:
-    uses: OneUI-Mods/.github/.github/workflows/vector-sync.yml@main
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Load the signed-release sync tools
+        run: |
+          release_tools=https://raw.githubusercontent.com/OneUI-Mods/.github/b6048e7d99dbdee04c9d12b3d9794ce1ddc116ce/distribution/vector
+          curl --fail --silent --show-error --retry 2 "$release_tools/sync.py" --output sync.py
+          curl --fail --silent --show-error --retry 2 "$release_tools/modules.json" --output modules.json
+      - name: Install the APK verification tools
+        run: |
+          if [ ! -x "$ANDROID_HOME/build-tools/36.1.0/apksigner" ]; then
+            sdkmanager 'build-tools;36.1.0'
+          fi
+      - name: Verify and mirror the signed APK
+        run: |
+          module="${GITHUB_REPOSITORY##*/}"
+          python3 sync.py --module "$module"
+          python3 sync.py --module "$module" --publish
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '{tag: .tag_name, apk: [.assets[] | select(.name | endswith(".apk")) | {name,digest}]}'
